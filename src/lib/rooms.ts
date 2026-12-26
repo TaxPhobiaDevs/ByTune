@@ -16,7 +16,6 @@ import {
   canQueueEdit,
   canSkip,
   effectivePerms,
-  isUuid,
   MAX_ROOM_QUEUE,
   offBy,
   roomCodeIn,
@@ -148,6 +147,14 @@ function apply(view: RoomView): void {
 
 /* ---------------- what the listener does, sent to the room ---------------- */
 
+/**
+ * A song new to the room, signed by the listener. A saved song may still name who added it to an
+ * earlier room, and the server refuses a new song signed by someone else.
+ */
+function signedByMe(t: Track, me: string | null, meName: string | null): Track {
+  return { ...t, addedBy: sanitizeTrackAttribution({ userId: me, name: meName }) };
+}
+
 /** Preserves existing server queue objects untouched (for JSONB prefix checks) and stamps `addedBy` on new tracks. */
 function prepareRoomQueue(localQueue: Track[], serverQueue: readonly Track[], me: string | null, meName: string | null): Track[] {
   const pool = new Map<string, Track[]>();
@@ -156,12 +163,10 @@ function prepareRoomQueue(localQueue: Track[], serverQueue: readonly Track[], me
     if (bucket) bucket.push(t);
     else pool.set(t.id, [t]);
   }
-  const attribution = isUuid(me) && meName ? sanitizeTrackAttribution({ userId: me, name: meName }) : undefined;
   return localQueue.map((t) => {
     const bucket = pool.get(t.id);
     if (bucket && bucket.length > 0) return bucket.shift()!;
-    if (attribution && !t.addedBy) return { ...t, addedBy: attribution };
-    return t;
+    return signedByMe(t, me, meName);
   });
 }
 
@@ -175,9 +180,7 @@ function prepareRoomTrack(
   if (!localTrack) return null;
   if (serverTrack && serverTrack.id === localTrack.id) return serverTrack;
   const fromQueue = serverQueue.find((t) => t.id === localTrack.id);
-  if (fromQueue) return fromQueue;
-  const attribution = isUuid(me) && meName ? sanitizeTrackAttribution({ userId: me, name: meName }) : undefined;
-  return attribution && !localTrack.addedBy ? { ...localTrack, addedBy: attribution } : localTrack;
+  return fromQueue ?? signedByMe(localTrack, me, meName);
 }
 
 /** `says`: what the listener is told when it goes (songs of theirs that stay out of the room). */
