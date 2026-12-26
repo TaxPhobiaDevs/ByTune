@@ -220,6 +220,34 @@ test("what you do in a room goes to the room: play, pause, a seek, another song,
   }
 });
 
+test("a saved song someone else once added to a room goes in as yours; what's already in the room keeps its name", async () => {
+  const { m, main, stop } = await setup();
+  try {
+    const by = (userId, name) => ({ addedBy: { userId, name } });
+    main.room.track = song("a");
+    main.room.queue = [{ ...song("b"), ...by(OTHER, "sam") }];
+    main.room.playing = true;
+    main.room.anchorMs = Date.now();
+    await m.joinRoom("ABC234");
+    // The server refuses a new song signed by anyone but its sender ("Invalid track attribution").
+    m.usePlayer.getState().addToQueue({ ...song("old1"), ...by(OTHER, "sam") });
+    await sleep(10);
+    assert.deepEqual(main.sent.at(-1).queue.map((t) => t.addedBy), [by(OTHER, "sam").addedBy, by(ME, "me").addedBy]);
+    m.usePlayer.getState().playQueue([{ ...song("old2"), ...by(OTHER, "sam") }, { ...song("old3"), ...by(OTHER, "sam") }], 0);
+    await sleep(10);
+    assert.deepEqual(main.sent.at(-1).track.addedBy, by(ME, "me").addedBy);
+    assert.deepEqual(main.sent.at(-1).queue.map((t) => t.addedBy), [by(ME, "me").addedBy]);
+    // Not listed among the members yet: unsigned, never signed by someone else.
+    main.broadcast({ members: [] });
+    m.usePlayer.getState().playQueue([{ ...song("old4"), ...by(OTHER, "sam") }], 0);
+    await sleep(10);
+    assert.equal(main.sent.at(-1).track.id, song("old4").id);
+    assert.equal(main.sent.at(-1).track.addedBy, undefined);
+  } finally {
+    stop();
+  }
+});
+
 test("refused: a host-only room you don't host, and songs from this computer; the player goes back to the room", async () => {
   const { m, main, stop, player } = await setup();
   try {
