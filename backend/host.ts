@@ -38,7 +38,7 @@ export interface HostTransport {
 let config: HostConfig = {
   paths: defaultHostPaths(),
   isPackaged: false,
-  version: "2.0.0",
+  version: "2.0.1",
   locale: Intl.DateTimeFormat().resolvedOptions().locale || "en-US",
   countryCode: "",
 };
